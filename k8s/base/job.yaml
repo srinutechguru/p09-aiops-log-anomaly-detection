@@ -1,0 +1,41 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: aiops-log-analyzer
+  labels:
+    app: aiops-log-analyzer
+spec:
+  backoffLimit: 1
+  ttlSecondsAfterFinished: 600
+  template:
+    metadata:
+      labels:
+        app: aiops-log-analyzer
+    spec:
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+      containers:
+        - name: aiops-log-analyzer
+          image: srinutechguru/p09-aiops-logs:v1.0.0
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: LOG_FILE
+              value: "sample_logs.txt"
+            - name: REPORT_FILE
+              value: "/tmp/anomaly_report.json"
+            - name: CONTAMINATION
+              value: "0.15"
+            - name: ENABLE_OLLAMA
+              value: "false"
+            - name: OLLAMA_URL
+              value: "http://host.docker.internal:11434/api/generate"
+            - name: OLLAMA_MODEL
+              value: "qwen3:8b"
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "192Mi"
+            limits:
+              cpu: "500m"
+              memory: "384Mi"
