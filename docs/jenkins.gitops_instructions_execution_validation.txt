@@ -1,0 +1,28 @@
+================================================================================
+p09-aiops-log-anomaly-detection — JENKINS GITOPS + ARGOCD RUNBOOK
+================================================================================
+
+1. Required Jenkins Credentials
+   - dockerhub-creds   (Username/Password)
+   - github-creds      (Username/Password — PAT with repo write scope)
+   - slack-webhook-url (Secret text)
+
+2. Create GitOps Pipeline Job
+   - Name: p09-aiops-logs-gitops
+   - Script Path: Jenkinsfile.gitops
+
+3. Deploy ArgoCD ApplicationSet
+   kubectl apply -f argocd/applicationset.yaml
+   kubectl get applications -n argocd | grep p09
+
+4. Expected GitOps Flow
+   - Jenkins validates Python syntax, builds non-root image, runs smoke test,
+     scans with Trivy, and pushes v1.0.<BUILD_NUMBER> to Docker Hub.
+   - Jenkins updates k8s/overlays/dev/kustomization.yaml and pushes to main
+     with commit message:
+       "chore(gitops): bump p09 dev image to v1.0.<BUILD_NUMBER> [skip ci]"
+   - ArgoCD (https://192.168.97.202/) detects drift and auto-syncs p09-dev.
+
+5. Promote to Higher Environments
+   - Update newTag in k8s/overlays/qa/kustomization.yaml (via PR) -> ArgoCD syncs.
+   - Repeat sequentially: perf -> uat -> pre-prod -> prod.
