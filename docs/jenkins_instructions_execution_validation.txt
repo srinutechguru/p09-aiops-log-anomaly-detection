@@ -1,0 +1,28 @@
+================================================================================
+p09-aiops-log-anomaly-detection — JENKINS DIRECT CI/CD RUNBOOK (Jenkinsfile)
+================================================================================
+
+1. Required Jenkins Credentials (Manage Jenkins)
+   - dockerhub-creds      (Username/Password) -> srinutechguru
+   - kind-cka-kubeconfig  (Secret file)       -> ~/.kube/config (kind-cka)
+   - slack-webhook-url    (Secret text)       -> #srinutechguru-cicd
+
+2. Create Pipeline Job
+   - Name: p09-aiops-logs-direct
+   - Type: Pipeline
+   - Definition: Pipeline script from SCM (Git)
+   - Repo: https://github.com/srinutechguru/p09-aiops-log-anomaly-detection.git
+   - Branch: */main
+   - Script Path: Jenkinsfile
+
+3. Pipeline Flow (12 Stages)
+   Checkout -> py_compile Syntax Check -> Multi-Stage Docker Build ->
+   Container Smoke Test -> Trivy CVE Scan -> Docker Hub Push ->
+   Deploy Job dev (delete prior immutable Job + apply + wait + logs) ->
+   [Manual Approval] qa -> perf -> uat -> pre-prod -> prod
+
+4. Validation
+   - Verify build pushes srinutechguru/p09-aiops-logs:v1.0.<BUILD_NUMBER> to Docker Hub.
+   - Verify Job logs in p09-dev:
+       kubectl logs job/aiops-log-analyzer -n p09-dev
+   - Verify Slack notification appears in #srinutechguru-cicd.

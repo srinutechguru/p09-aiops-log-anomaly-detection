@@ -1,0 +1,53 @@
+================================================================================
+p09-aiops-log-anomaly-detection — LOCAL, OLLAMA LLM & KIND (cka) RUNBOOK
+================================================================================
+
+1. Bootstrap & Validation
+   cp .env.example .env
+   chmod +x scripts/*.sh
+   ./scripts/autofix.sh
+   ./scripts/validate.sh
+
+   Expected Output:
+   [1/4] Checking shell script syntax...
+     [OK] Shell syntax valid.
+   [2/4] Checking Python syntax...
+     [OK] Python syntax valid.
+   [3/4] Checking Kustomize overlays (if populated)...
+     [OK] k8s/overlays/dev ... prod
+   [4/4] Checking local Docker daemon...
+     [OK] Docker is running.
+
+2. Build & Run Locally (ML IsolationForest Only)
+   docker build -t srinutechguru/p09-aiops-logs:v1.0.0 ./app
+   docker run --rm -e REPORT_FILE=/tmp/anomaly_report.json \
+     srinutechguru/p09-aiops-logs:v1.0.0
+
+   Sample Output:
+   === SrinuTechGuru AIOps Log Anomaly Detection ===
+   Total logs analyzed : 10
+   Anomalies detected  : 2
+     [ANOMALY] 2026-12-21 10:00:25 | ERROR | Database connection refused on mysql:3306 after 3 retries
+     [ANOMALY] 2026-12-21 10:00:35 | CRITICAL | OutOfMemoryError killed worker pod backend-7d9f8c6b5-xk9p2 unexpectedly
+   Saved report to /tmp/anomaly_report.json
+
+3. Run With Local Ollama LLM Root-Cause Analysis (qwen3:8b)
+   # Ensure Ollama is running on Mac mini (http://localhost:11434)
+   docker run --rm \
+     -e ENABLE_OLLAMA=true \
+     -e OLLAMA_MODEL=qwen3:8b \
+     -e REPORT_FILE=/tmp/anomaly_report.json \
+     srinutechguru/p09-aiops-logs:v1.0.0
+
+4. Build & Load Image into KinD (cka)
+   ./scripts/build-and-load.sh v1.0.0
+
+5. Run as Kubernetes Job in p09-dev via Kustomize
+   kubectl create namespace p09-dev --dry-run=client -o yaml | kubectl apply -f -
+   kubectl delete job aiops-log-analyzer -n p09-dev --ignore-not-found=true
+   kubectl apply -k k8s/overlays/dev
+   kubectl wait --for=condition=complete job/aiops-log-analyzer -n p09-dev --timeout=120s
+   kubectl logs job/aiops-log-analyzer -n p09-dev
+
+6. Cleanup
+   kubectl delete -k k8s/overlays/dev
