@@ -1,0 +1,81 @@
+pipeline {
+  agent any
+
+  options {
+    buildDiscarder(logRotator(numToKeepStr: '10'))
+    disableConcurrentBuilds()
+    timestamps()
+  }
+
+  environment {
+    DOCKERHUB_USER = 'srinutechguru'
+    IMAGE_NAME     = "${DOCKERHUB_USER}/p09-aiops-logs"
+    IMAGE_TAG      = "v1.0.${BUILD_NUMBER}"
+    GIT_REPO       = 'github.com/srinutechguru/p09-aiops-log-anomaly-detection.git'
+  }
+
+  stages {
+    stage('1. Checkout') {
+      steps {
+        git branch: 'main', url: "https://${GIT_REPO}"
+      }
+    }
+
+    stage('2. Python Syntax Check') {
+      steps {
+        sh 'python3 -m py_compile app/aiops_log_analysis.py'
+      }
+    }
+
+    stage('3. Build, Smoke Test & Trivy Scan') {
+      steps {
+        sh "docker build -t ${IMAGE_NAME}:${IMAGE_TAG} -t ${IMAGE_NAME}:latest ./app"
+        sh "docker run --rm -e REPORT_FILE=/tmp/anomaly_report.json ${IMAGE_NAME}:${IMAGE_TAG}"
+        sh "trivy image --severity HIGH,CRITICAL --exit-code 0 ${IMAGE_NAME}:${IMAGE_TAG}"
+      }
+    }
+
+    stage('4. Push to Docker Hub') {
+      steps {
+        withCredentials([usernamePassword(credentialsId: 'dockerhub-creds', usernameVariable: 'DH_USER', passwordVariable: 'DH_PASS')]) {
+          sh 'echo "$DH_PASS" | docker login -u "$DH_USER" --password-stdin'
+          sh "docker push ${IMAGE_NAME}:${IMAGE_TAG} && docker push ${IMAGE_NAME}:latest"
+        }
+      }
+    }
+
+    stage('5. GitOps: Bump Image Tag in dev Overlay') {
+      steps {
+        withCredentials([usernamePassword(credentialsId: 'github-creds', usernameVariable: 'GH_USER', passwordVariable: 'GH_TOKEN')]) {
+          sh """
+            git config user.name "SrinuTechGuru CI Bot"
+            git config user.email "srinutechguru@gmail.com"
+
+            cd k8s/overlays/dev
+            kustomize edit set image ${IMAGE_NAME}=${IMAGE_NAME}:${IMAGE_TAG} || \
+              (printf "\nimages:\n  - name: ${IMAGE_NAME}\n    newTag: ${IMAGE_TAG}\n" >> kustomization.yaml)
+
+            git add kustomization.yaml
+            git commit -m "chore(gitops): bump p09 dev image to ${IMAGE_TAG} [skip ci]" || echo "No changes to commit."
+            git push "https://\${GH_USER}:\${GH_TOKEN}@${GIT_REPO}" HEAD:main
+          """
+        }
+      }
+    }
+  }
+
+  post {
+    success {
+      withCredentials([string(credentialsId: 'slack-webhook-url', variable: 'SLACK_WEBHOOK')]) {
+        sh """
+          curl -sf -X POST -H 'Content-type: application/json' \
+            --data '{"text":"🚀 [GITOPS] p09 dev overlay bumped to ${IMAGE_TAG} — ArgoCD will auto-sync."}' \
+            "\$SLACK_WEBHOOK" || true
+        """
+      }
+    }
+    always {
+      cleanWs()
+    }
+  }
+}
