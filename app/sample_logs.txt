@@ -1,0 +1,10 @@
+2026-12-21 10:00:01 INFO Application server started on port 8080
+2026-12-21 10:00:05 INFO User logged in successfully
+2026-12-21 10:00:10 INFO GET /api/tasks returned 200 OK
+2026-12-21 10:00:15 WARNING Slow SQL query detected on orders table taking 4200ms
+2026-12-21 10:00:20 INFO Health check passed
+2026-12-21 10:00:25 ERROR Database connection refused on mysql:3306 after 3 retries
+2026-12-21 10:00:30 INFO GET /health returned 200 OK
+2026-12-21 10:00:35 CRITICAL OutOfMemoryError killed worker pod backend-7d9f8c6b5-xk9p2 unexpectedly
+2026-12-21 10:00:40 INFO Pod restart triggered by kubelet
+2026-12-21 10:00:45 INFO Service recovered and accepting traffic
